@@ -1589,7 +1589,7 @@
     // ============================================================================
     // ☁️ Google Sheets 雲端同步設定 (部署 Apps Script 後將網址貼入單引號即可)
     // ============================================================================
-    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz1X4XAjYDPPfmsAt-L_f4bFFzxDKVByiCt4SO_NxtRv4FFZmindGU3cvQB1MCB-Wrv/exec'; // 例：'https://script.google.com/macros/s/AKfycb.../exec'
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwxjDwKw4MLWLIa8qVbDez3yDhp0dJvO2Xk0RrHhHV-vOiBuskvDUi7xDCtGWrTTnearw/exec'; // 例：'https://script.google.com/macros/s/AKfycb.../exec'
 
     function getGasApiUrl() {
       return (GAS_API_URL && GAS_API_URL.trim()) || localStorage.getItem('fuji_trip_gasUrl') || '';
@@ -2399,11 +2399,6 @@
       } catch (e) {
         console.warn('LocalStorage save failed:', e);
       }
-    }
-
-    if (!localStorage.getItem('tokyo_fuji_travel_migrated_20261123')) {
-      ['attractions', 'groupSlots', 'itinerary', 'userChoices'].forEach(k => localStorage.removeItem('tokyo_fuji_travel_' + k));
-      localStorage.setItem('tokyo_fuji_travel_migrated_20261123', '1');
     }
 
     const state = {
