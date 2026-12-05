@@ -1216,6 +1216,7 @@
                   <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sage-100 text-sage-700">已登記 ${item.optionA.votes.length} 人</span>
                 </div>
                 <p class="text-[11px] text-stone-500 mt-1">${escapeHtml(item.optionA.desc)}</p>
+                ${item.optionA.link ? `<div class="mt-2">${renderVideoActionChip(item.optionA.link, 'A 組介紹連結')}</div>` : ''}
                 <div class="flex flex-wrap gap-1 mt-2">${renderAvatars(item.optionA.votes)}</div>
                 <button data-vote-id="${item.id}" data-choice="A" class="btn-vote-split mt-2 w-full py-1.5 rounded-lg text-xs font-semibold transition ${votedA ? 'bg-sage-500 text-white' : 'bg-white border border-stone-200 text-ink'}">${votedA ? '✓ 已報名 A 組' : '我要報名 A 組'}</button>
               </div>
@@ -1225,6 +1226,7 @@
                   <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-skysoft-100 text-skysoft-600">已登記 ${item.optionB.votes.length} 人</span>
                 </div>
                 <p class="text-[11px] text-stone-500 mt-1">${escapeHtml(item.optionB.desc)}</p>
+                ${item.optionB.link ? `<div class="mt-2">${renderVideoActionChip(item.optionB.link, 'B 組介紹連結')}</div>` : ''}
                 <div class="flex flex-wrap gap-1 mt-2">${renderAvatars(item.optionB.votes)}</div>
                 <button data-vote-id="${item.id}" data-choice="B" class="btn-vote-split mt-2 w-full py-1.5 rounded-lg text-xs font-semibold transition ${votedB ? 'bg-sage-500 text-white' : 'bg-white border border-stone-200 text-ink'}">${votedB ? '✓ 已報名 B 組' : '我要報名 B 組'}</button>
               </div>
@@ -1606,9 +1608,16 @@
         totalTWD += twd;
         catTotals[exp.category] = (catTotals[exp.category] || 0) + twd;
         const participants = (exp.splitAmong && exp.splitAmong.length > 0) ? exp.splitAmong : trip.travelers.map(t => t.id);
-        const share = Math.round(twd / participants.length);
+        const getW = (pid) => {
+          if (!exp.childHalf) return 1;
+          const tr = trip.travelers.find(x => x.id === pid);
+          return (tr && tr.avatar === '👶') ? 0.5 : 1;
+        };
+        const totalWeight = participants.reduce((acc, pid) => acc + getW(pid), 0) || 1;
         itemBreakdown[exp.id] = {};
         participants.forEach(pid => {
+          const shareExact = twd * (getW(pid) / totalWeight);
+          const share = Math.round(shareExact);
           itemBreakdown[exp.id][pid] = share;
           if (personShouldPay[pid] !== undefined) personShouldPay[pid] += share;
         });
@@ -1616,7 +1625,9 @@
         if (exp.paidBy === 'pool') poolSpentTWD += twd;
         else {
           if (balances[exp.paidBy] !== undefined) balances[exp.paidBy] += twd;
-          participants.forEach(pid => { if (balances[pid] !== undefined) balances[pid] -= (twd / participants.length); });
+          participants.forEach(pid => {
+            if (balances[pid] !== undefined) balances[pid] -= twd * (getW(pid) / totalWeight);
+          });
         }
       });
 
@@ -1721,7 +1732,10 @@
         <!-- Per-Person Itemized Breakdown (Mobile Pill Selector + Desktop Spreadsheet Matrix) -->
         <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs mb-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 class="font-bold text-sm text-ink flex items-center gap-1.5"><i data-lucide="table-2" class="w-4 h-4 text-sage-600"></i><span>個人明細與差額總表</span></h3>
+            <div class="flex items-center gap-2">
+              <h3 class="font-bold text-sm text-ink flex items-center gap-1.5"><i data-lucide="table-2" class="w-4 h-4 text-sage-600"></i><span>個人明細與差額總表</span></h3>
+              <button id="btn-edit-prepaid-matrix" class="px-2.5 py-1 rounded-lg bg-sage-500 text-white text-[11px] font-semibold hover:bg-sage-600 transition">設定每人已繳公費</button>
+            </div>
             <span class="text-[11px] text-stone-500">差額 = 已繳公費 − 應攤合計</span>
           </div>
 
@@ -1885,6 +1899,7 @@
 
       container.querySelector('#btn-add-expense').addEventListener('click', openExpenseModal);
       container.querySelector('#btn-edit-prepaid').addEventListener('click', openPrepaidModal);
+      container.querySelector('#btn-edit-prepaid-matrix').addEventListener('click', openPrepaidModal);
       container.querySelectorAll('.btn-pick-bp').forEach(btn => btn.addEventListener('click', () => {
         selectedBudgetPersonId = btn.dataset.pickBp;
         renderMain();
@@ -2151,7 +2166,7 @@
             </div>
             <div>
               <label class="text-xs text-stone-500 block mb-1">分類</label>
-              <select name="category" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm">${['景點','餐廳','購物','住宿、機場','A/B分組'].map(c => `<option value="${c}" ${(existing && existing.category === c) ? 'selected' : ''}>${c}</option>`).join('')}</select>
+              <select id="sel-itin-category" name="category" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm">${['景點','餐廳','購物','住宿、機場','A/B分組'].map(c => `<option value="${c}" ${(existing && existing.category === c) ? 'selected' : ''}>${c}</option>`).join('')}</select>
             </div>
           </div>
 
@@ -2184,6 +2199,32 @@
           </div>
           <input type="url" name="videoUrl" value="${existing && existing.videoUrl ? escapeHtml(existing.videoUrl) : (prefillAttraction && prefillAttraction.videoUrl ? escapeHtml(prefillAttraction.videoUrl) : '')}" placeholder="影片 / IG 貼文連結 (YouTube / IG Reels)" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
           <textarea name="note" rows="2" placeholder="備註說明" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm">${existing ? escapeHtml(existing.note) : ''}</textarea>
+
+          <!-- A/B Split Editor Section -->
+          <div id="split-editor-section" class="${(existing && (existing.isSplit || existing.category === 'A/B分組')) ? '' : 'hidden'} space-y-3 p-3 rounded-xl bg-cream border border-stone-200">
+            <div class="text-xs font-bold text-ink">A / B 分組活動設定與參加名單</div>
+            <div class="p-2.5 rounded-xl bg-white border border-stone-200 space-y-2">
+              <div class="text-xs font-bold text-sage-700">A 組設定</div>
+              <input name="optATitle" value="${existing && existing.optionA ? escapeHtml(existing.optionA.title) : 'A 組活動'}" placeholder="A 組標題" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
+              <input name="optADesc" value="${existing && existing.optionA ? escapeHtml(existing.optionA.desc) : ''}" placeholder="A 組說明" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
+              <input name="optALink" type="url" value="${existing && existing.optionA && existing.optionA.link ? escapeHtml(existing.optionA.link) : ''}" placeholder="A 組介紹連結 (YouTube / IG / 官網)" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
+              <div class="text-[11px] text-stone-500">A 組參加名單：</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${trip.travelers.map(t => `<label class="inline-flex items-center gap-1 text-[11px] bg-stone-50 px-2 py-1 rounded-lg border border-stone-200 cursor-pointer"><input type="checkbox" name="splitAVotes" value="${t.id}" ${(existing && existing.optionA && existing.optionA.votes.includes(t.id)) ? 'checked' : ''} /><span>${escapeHtml(t.name)}</span></label>`).join('')}
+              </div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-white border border-stone-200 space-y-2">
+              <div class="text-xs font-bold text-skysoft-600">B 組設定</div>
+              <input name="optBTitle" value="${existing && existing.optionB ? escapeHtml(existing.optionB.title) : 'B 組活動'}" placeholder="B 組標題" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
+              <input name="optBDesc" value="${existing && existing.optionB ? escapeHtml(existing.optionB.desc) : ''}" placeholder="B 組說明" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
+              <input name="optBLink" type="url" value="${existing && existing.optionB && existing.optionB.link ? escapeHtml(existing.optionB.link) : ''}" placeholder="B 組介紹連結 (YouTube / IG / 官網)" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs" />
+              <div class="text-[11px] text-stone-500">B 組參加名單：</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${trip.travelers.map(t => `<label class="inline-flex items-center gap-1 text-[11px] bg-stone-50 px-2 py-1 rounded-lg border border-stone-200 cursor-pointer"><input type="checkbox" name="splitBVotes" value="${t.id}" ${(existing && existing.optionB && existing.optionB.votes.includes(t.id)) ? 'checked' : ''} /><span>${escapeHtml(t.name)}</span></label>`).join('')}
+              </div>
+            </div>
+          </div>
+
           <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">儲存行程</button>
         </form>
       `);
@@ -2217,6 +2258,11 @@
 
       selStart.addEventListener('change', () => updateDurationPreview(true));
       selEnd.addEventListener('change', () => updateDurationPreview(false));
+      document.getElementById('sel-itin-category').addEventListener('change', (ev) => {
+        const sec = document.getElementById('split-editor-section');
+        if (ev.target.value === 'A/B分組') sec.classList.remove('hidden');
+        else sec.classList.add('hidden');
+      });
 
       document.getElementById('form-itinerary').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -2228,18 +2274,35 @@
           return;
         }
         const mins = calcDurationMinutes(sVal, eVal);
+        const cat = fd.get('category');
+        const isSplit = cat === 'A/B分組';
         const payload = {
           day: Number(fd.get('day')),
           time: eVal ? `${sVal}–${eVal}` : sVal,
           title: fd.get('title').trim(),
-          category: fd.get('category'),
+          category: cat,
           stayMin: mins,
           location: fd.get('location').trim(),
           transitNext: fd.get('transitNext').trim(),
           videoUrl: (fd.get('videoUrl') || '').trim(),
           note: fd.get('note').trim(),
-          attractionId: prefillAttraction ? prefillAttraction.id : (existing ? existing.attractionId : null)
+          attractionId: prefillAttraction ? prefillAttraction.id : (existing ? existing.attractionId : null),
+          isSplit: isSplit
         };
+        if (isSplit) {
+          payload.optionA = {
+            title: (fd.get('optATitle') || 'A 組').trim(),
+            desc: (fd.get('optADesc') || '').trim(),
+            link: (fd.get('optALink') || '').trim(),
+            votes: fd.getAll('splitAVotes')
+          };
+          payload.optionB = {
+            title: (fd.get('optBTitle') || 'B 組').trim(),
+            desc: (fd.get('optBDesc') || '').trim(),
+            link: (fd.get('optBLink') || '').trim(),
+            votes: fd.getAll('splitBVotes')
+          };
+        }
         if (existing) Object.assign(existing, payload);
         else trip.itinerary.push({ id: uid('i'), done: false, ...payload });
         selectedDay = payload.day; activeTab = 'itinerary'; saveState(); closeModal(); renderMain(); showToast('已儲存行程');
@@ -2343,12 +2406,16 @@
           <div class="flex flex-wrap gap-2 max-h-24 overflow-y-auto p-2 bg-cream rounded-xl border border-stone-200">
             ${trip.travelers.map(t => `<label class="inline-flex items-center gap-1 text-xs bg-white px-2 py-1 rounded-lg border border-stone-200 cursor-pointer"><input type="checkbox" name="splitAmong" value="${t.id}" ${t.avatar !== '👶' ? 'checked' : ''} /><span>${t.avatar} ${escapeHtml(t.name)}</span></label>`).join('')}
           </div>
+          <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer">
+            <input type="checkbox" name="childHalf" checked class="rounded text-sage-600" />
+            <span>幼童 (👶) 以半價 (0.5 份) 分攤</span>
+          </label>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">儲存消費</button>
         </form>
       `);
       document.getElementById('form-expense').addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target); const split = fd.getAll('splitAmong');
-        trip.expenses.unshift({ id: uid('e'), date: fd.get('date'), title: fd.get('title').trim(), category: fd.get('category'), amount: Number(fd.get('amount')), currency: fd.get('currency'), paidBy: fd.get('paidBy'), splitAmong: split.length > 0 ? split : trip.travelers.map(t => t.id) });
+        trip.expenses.unshift({ id: uid('e'), date: fd.get('date'), title: fd.get('title').trim(), category: fd.get('category'), amount: Number(fd.get('amount')), currency: fd.get('currency'), paidBy: fd.get('paidBy'), childHalf: Boolean(fd.get('childHalf')), splitAmong: split.length > 0 ? split : trip.travelers.map(t => t.id) });
         saveState(); closeModal(); renderMain(); showToast('已新增消費');
       });
     }
