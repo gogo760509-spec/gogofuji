@@ -370,17 +370,17 @@
               8: { subtitle: '成田山參拜・滿載而歸', weather: '晴時多雲 11° / 4° · 降雨 10%', stay: '溫暖的家', stayAddr: '台北桃園國際機場', stayLink: '' }
             },
             travelers: [
-              { id: 't1', name: '維柔', avatar: '👩', role: '系統管理者' },
-              { id: 't2', name: '媽媽', avatar: '👩', role: '旅伴' },
-              { id: 't3', name: '阿姨', avatar: '👩', role: '旅伴' },
-              { id: 't4', name: '乃瑜', avatar: '👩', role: '旅伴' },
-              { id: 't5', name: '信信', avatar: '👨', role: '旅伴' },
-              { id: 't6', name: '琬琦', avatar: '👩', role: '旅伴' },
-              { id: 't7', name: '靜雅', avatar: '👩', role: '旅伴' },
-              { id: 't8', name: '姊夫', avatar: '👨', role: '旅伴' },
-              { id: 't9', name: '親家公', avatar: '👨', role: '旅伴' },
-              { id: 't10', name: '親家母', avatar: '👩', role: '旅伴' },
-              { id: 't11', name: '葫蘆', avatar: '👶', role: '幼童（需安全座椅）' }
+              { id: 't1', name: '維柔', avatar: '👩', role: '系統管理者', prepaidTWD: 32700 },
+              { id: 't2', name: '媽媽', prepaidTWD: 32700, avatar: '👩', role: '旅伴' },
+              { id: 't3', name: '阿姨', prepaidTWD: 32700, avatar: '👩', role: '旅伴' },
+              { id: 't4', name: '乃瑜', prepaidTWD: 32700, avatar: '👩', role: '旅伴' },
+              { id: 't5', name: '信信', prepaidTWD: 32700, avatar: '👨', role: '旅伴' },
+              { id: 't6', name: '琬琦', prepaidTWD: 32700, avatar: '👩', role: '旅伴' },
+              { id: 't7', name: '靜雅', prepaidTWD: 27450, avatar: '👩', role: '旅伴' },
+              { id: 't8', name: '姊夫', prepaidTWD: 27450, avatar: '👨', role: '旅伴' },
+              { id: 't9', name: '親家公', prepaidTWD: 27450, avatar: '👨', role: '旅伴' },
+              { id: 't10', name: '親家母', prepaidTWD: 27450, avatar: '👩', role: '旅伴' },
+              { id: 't11', name: '葫蘆', avatar: '👶', role: '幼童（需安全座椅）', prepaidTWD: 13220 }
             ],
             itinerary: [
               { id: 'i1', day: 1, weatherPlan: 'sunny', time: '12:30–13:15', stayMin: 45, transitNext: '包車車程約 25 分', title: '抵達成田機場第二航廈 (T2)', category: '住宿、機場', location: '成田國際機場', note: '辦理入境與領取行李，13:15 包車準時出發', done: false },
@@ -500,6 +500,8 @@
     let attractionFilter = '全部';
     let checklistFilter = '全部';
     let budgetChartInstance = null;
+    let personChartInstance = null;
+    let selectedBudgetPersonId = null;
 
     function loadState() {
       try {
@@ -813,9 +815,18 @@
         return { platform: 'YouTube', label: 'YouTube 影片介紹', embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}`, url: trimmed, isIG: false };
       }
       if (/instagram\.com/i.test(trimmed)) {
-        return { platform: 'Instagram', label: 'IG 貼文 / Reels 介紹', embedUrl: null, url: trimmed, isIG: true };
+        return { platform: 'Instagram', label: 'IG 貼文 / Reels', embedUrl: null, url: trimmed, isIG: true };
       }
-      return { platform: 'Video', label: '觀看影片 / 攻略', embedUrl: null, url: trimmed, isIG: false };
+      if (/threads\.net/i.test(trimmed)) {
+        return { platform: 'Threads', label: 'Threads 貼文介紹', embedUrl: null, url: trimmed, isIG: false };
+      }
+      if (/tiktok\.com/i.test(trimmed)) {
+        return { platform: 'TikTok', label: 'TikTok 短影音', embedUrl: null, url: trimmed, isIG: false };
+      }
+      if (/facebook\.com|fb\.watch/i.test(trimmed)) {
+        return { platform: 'Facebook', label: 'FB 貼文 / 影片', embedUrl: null, url: trimmed, isIG: false };
+      }
+      return { platform: 'Video', label: '觀看影片 / 社群介紹', embedUrl: null, url: trimmed, isIG: false };
     }
 
     function renderVideoActionChip(url, title) {
@@ -999,6 +1010,7 @@
       renderHeader();
       const main = document.getElementById('main-content');
       if (budgetChartInstance) { budgetChartInstance.destroy(); budgetChartInstance = null; }
+      if (personChartInstance) { personChartInstance.destroy(); personChartInstance = null; }
 
       if (activeTab === 'overview') renderOverviewTab(main);
       else if (activeTab === 'itinerary') renderItineraryTab(main);
@@ -1464,7 +1476,12 @@
                       <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-sage-100 text-sage-700 mb-1">${escapeHtml(a.category)}</span>
                       <h3 class="font-bold text-base text-ink">${escapeHtml(a.name)}</h3>
                     </div>
-                    ${appState.isAdmin ? `<button data-del-att="${a.id}" class="btn-del-att p-1.5 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                    ${appState.isAdmin ? `
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button data-edit-att="${a.id}" class="btn-edit-att p-1.5 text-stone-400 hover:text-ink" title="編輯景點"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                        <button data-del-att="${a.id}" class="btn-del-att p-1.5 text-stone-400 hover:text-red-600" title="刪除景點"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </div>
+                    ` : ''}
                   </div>
                   <div class="text-xs text-stone-500 mt-1 flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>${escapeHtml(a.location)}</div>
                   ${a.hours ? `<div class="text-xs text-stone-500 mt-1 flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${escapeHtml(a.hours)}</div>` : ''}
@@ -1485,7 +1502,8 @@
 
       container.querySelectorAll('.att-filter-btn').forEach(btn => btn.addEventListener('click', () => { attractionFilter = btn.dataset.cat; renderMain(); }));
       const addBtn = container.querySelector('#btn-add-attraction');
-      if (addBtn) addBtn.addEventListener('click', openAttractionModal);
+      if (addBtn) addBtn.addEventListener('click', () => openAttractionModal());
+      container.querySelectorAll('.btn-edit-att').forEach(btn => btn.addEventListener('click', () => openAttractionModal(btn.dataset.editAtt)));
       container.querySelectorAll('.btn-del-att').forEach(btn => btn.addEventListener('click', () => {
         trip.attractions = trip.attractions.filter(a => a.id !== btn.dataset.delAtt);
         saveState(); renderMain(); showToast('已刪除景點');
@@ -1579,19 +1597,26 @@
       const rate = trip.exchangeRate || 1;
       const toTWD = (amt, cur) => cur === 'TWD' ? amt : Math.round(amt * rate);
       let totalTWD = 0, poolSpentTWD = 0;
-      const catTotals = {}, balances = {};
-      trip.travelers.forEach(t => { balances[t.id] = 0; });
+      const catTotals = {}, balances = {}, personShouldPay = {};
+      const itemBreakdown = {}; // expId -> { tid: shareTWD }
+      trip.travelers.forEach(t => { balances[t.id] = 0; personShouldPay[t.id] = 0; });
 
       trip.expenses.forEach(exp => {
         const twd = toTWD(exp.amount, exp.currency);
         totalTWD += twd;
         catTotals[exp.category] = (catTotals[exp.category] || 0) + twd;
         const participants = (exp.splitAmong && exp.splitAmong.length > 0) ? exp.splitAmong : trip.travelers.map(t => t.id);
-        const share = twd / participants.length;
+        const share = Math.round(twd / participants.length);
+        itemBreakdown[exp.id] = {};
+        participants.forEach(pid => {
+          itemBreakdown[exp.id][pid] = share;
+          if (personShouldPay[pid] !== undefined) personShouldPay[pid] += share;
+        });
+
         if (exp.paidBy === 'pool') poolSpentTWD += twd;
         else {
           if (balances[exp.paidBy] !== undefined) balances[exp.paidBy] += twd;
-          participants.forEach(pid => { if (balances[pid] !== undefined) balances[pid] -= share; });
+          participants.forEach(pid => { if (balances[pid] !== undefined) balances[pid] -= (twd / participants.length); });
         }
       });
 
@@ -1613,16 +1638,49 @@
         if (debtors[i].amt <= 10) i++;
         if (creditors[j].amt <= 10) j++;
       }
-      return { totalTWD, poolSpentTWD, catTotals, transfers, toTWD };
+      return { totalTWD, poolSpentTWD, catTotals, transfers, toTWD, personShouldPay, itemBreakdown };
+    }
+
+    function openPrepaidModal() {
+      const trip = getActiveTrip();
+      openModal('設定每人已繳公費 (TWD)', `
+        <form id="form-prepaid" class="space-y-2.5">
+          <p class="text-xs text-stone-500 mb-2">輸入每位旅伴出發前已繳交的公費金額，系統會自動計算個人明細差額。</p>
+          <div class="max-h-72 overflow-y-auto space-y-2 pr-1">
+            ${trip.travelers.map(t => `
+              <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-cream border border-stone-200">
+                <div class="flex items-center gap-2 min-w-0">${renderAvatar(t, 'w-7 h-7 text-sm')}<span class="text-sm font-semibold text-ink truncate">${escapeHtml(t.name)}</span></div>
+                <input type="number" min="0" step="100" name="prepaid_${t.id}" value="${Number(t.prepaidTWD || 0)}" class="w-28 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-right text-sm font-mono" />
+              </div>
+            `).join('')}
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">儲存公費設定</button>
+        </form>
+      `);
+      document.getElementById('form-prepaid').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        trip.travelers.forEach(t => { t.prepaidTWD = Number(fd.get(`prepaid_${t.id}`)) || 0; });
+        saveState(); closeModal(); renderMain(); showToast('已更新每人已繳公費');
+      });
     }
 
     function renderBudgetTab(container) {
       const trip = getActiveTrip();
-      const { totalTWD, poolSpentTWD, catTotals, transfers, toTWD } = calculateSettlements(trip);
-      const poolTotalTWD = Math.round((trip.sharedPoolJPY || 0) * (trip.exchangeRate || 1));
-      const poolRemainTWD = poolTotalTWD - poolSpentTWD;
+      const { totalTWD, poolSpentTWD, catTotals, transfers, toTWD, personShouldPay, itemBreakdown } = calculateSettlements(trip);
+      const poolCollectedTotal = trip.travelers.reduce((sum, t) => sum + Number(t.prepaidTWD || 0), 0);
+      const poolTotalTWD = poolCollectedTotal > 0 ? poolCollectedTotal : Math.round((trip.sharedPoolJPY || 0) * (trip.exchangeRate || 1));
+      const poolRemainTWD = poolTotalTWD - totalTWD;
       const budgetPct = trip.budgetTWD > 0 ? Math.min(100, Math.round((totalTWD / trip.budgetTWD) * 100)) : 0;
       const getName = (id) => { if (id === 'pool') return '💰 公費池'; const t = trip.travelers.find(x => x.id === id); return t ? `<span class="inline-flex items-center gap-1 align-middle">${renderAvatar(t, 'w-4 h-4 text-[10px]')}<span>${escapeHtml(t.name)}</span></span>` : '未知'; };
+
+      if (!selectedBudgetPersonId || !trip.travelers.some(t => t.id === selectedBudgetPersonId)) {
+        selectedBudgetPersonId = trip.currentUserId || (trip.travelers[0] && trip.travelers[0].id);
+      }
+      const selPerson = trip.travelers.find(t => t.id === selectedBudgetPersonId) || trip.travelers[0];
+      const selPrepaid = Number((selPerson && selPerson.prepaidTWD) || 0);
+      const selShouldPay = selPerson ? (personShouldPay[selPerson.id] || 0) : 0;
+      const selDiff = selPrepaid - selShouldPay;
 
       container.innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-4">
@@ -1635,74 +1693,165 @@
             </div>
           </div>
           <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
-            <div class="text-xs text-stone-500">公費池剩餘（匯率 ${trip.exchangeRate}）</div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-stone-500">已繳公費總額 vs 剩餘</span>
+              <button id="btn-edit-prepaid" class="text-[11px] font-semibold text-skysoft-600 hover:underline">設定公費</button>
+            </div>
             <div class="text-2xl font-bold ${poolRemainTWD < 0 ? 'text-red-600' : 'text-sage-600'} mt-1">NT$ ${poolRemainTWD.toLocaleString()}</div>
-            <div class="text-xs text-stone-500 mt-2">公費總額 NT$ ${poolTotalTWD.toLocaleString()}</div>
+            <div class="text-xs text-stone-500 mt-2">已收公費 NT$ ${poolTotalTWD.toLocaleString()}</div>
           </div>
           <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs flex flex-col justify-between">
-            <div class="text-xs text-stone-500">共 ${trip.expenses.length} 筆消費紀錄</div>
+            <div class="text-xs text-stone-500">共 ${trip.expenses.length} 筆消費紀錄（匯率 ${trip.exchangeRate}）</div>
             <button id="btn-add-expense" class="mt-3 w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold flex items-center justify-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>記一筆消費</span></button>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+        <!-- Two Charts: Category Doughnut + Per-Person Bar Chart -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
           <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
             <h3 class="font-bold text-sm text-ink mb-3">支出分類佔比</h3>
-            <div class="relative h-60"><canvas id="budget-chart"></canvas></div>
+            <div class="relative h-64"><canvas id="budget-chart"></canvas></div>
           </div>
-          <div class="lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
-            <h3 class="font-bold text-sm text-ink mb-3 flex items-center gap-1.5"><i data-lucide="calculator" class="w-4 h-4 text-skysoft-600"></i><span>旅伴分帳結算建議</span></h3>
+          <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
+            <h3 class="font-bold text-sm text-ink mb-3">個人公費與應攤花費圖表 (NT$)</h3>
+            <div class="relative h-64"><canvas id="person-budget-chart"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Per-Person Itemized Breakdown (Mobile Pill Selector + Desktop Spreadsheet Matrix) -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="font-bold text-sm text-ink flex items-center gap-1.5"><i data-lucide="table-2" class="w-4 h-4 text-sage-600"></i><span>個人明細與差額總表</span></h3>
+            <span class="text-[11px] text-stone-500">差額 = 已繳公費 − 應攤合計</span>
+          </div>
+
+          <!-- Mobile Per-Person Breakdown Card -->
+          <div class="lg:hidden space-y-3">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              ${trip.travelers.map(t => `
+                <button data-pick-bp="${t.id}" class="btn-pick-bp shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition ${t.id === selectedBudgetPersonId ? 'bg-sage-500 text-white border-sage-500' : 'bg-white text-ink border-stone-200'}">
+                  ${renderAvatar(t, 'w-4 h-4 text-[10px]')}<span>${escapeHtml(t.name)}</span>
+                </button>
+              `).join('')}
+            </div>
+            ${selPerson ? `
+              <div class="p-3.5 rounded-xl bg-cream border border-stone-200 space-y-2">
+                <div class="grid grid-cols-3 gap-2 text-center pb-2 border-b border-stone-200">
+                  <div><div class="text-[10px] text-stone-500">已繳公費</div><div class="font-bold text-xs text-ink">NT$ ${selPrepaid.toLocaleString()}</div></div>
+                  <div><div class="text-[10px] text-stone-500">應攤合計</div><div class="font-bold text-xs text-ink">NT$ ${selShouldPay.toLocaleString()}</div></div>
+                  <div><div class="text-[10px] text-stone-500">差額</div><div class="font-bold text-xs ${selDiff < 0 ? 'text-red-600' : 'text-emerald-600'}">${selDiff >= 0 ? '+' : ''}NT$ ${selDiff.toLocaleString()}</div></div>
+                </div>
+                <div class="space-y-1.5">
+                  ${trip.expenses.map(e => {
+                    const myShare = (itemBreakdown[e.id] && itemBreakdown[e.id][selPerson.id]) || 0;
+                    if (!myShare) return '';
+                    return `<div class="flex justify-between text-xs"><span class="text-stone-600 truncate pr-2">${escapeHtml(e.title)}</span><span class="font-mono font-semibold text-ink shrink-0">NT$ ${myShare.toLocaleString()}</span></div>`;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Desktop Spreadsheet Matrix -->
+          <div class="hidden lg:block overflow-x-auto">
+            <table class="w-full text-xs text-right border-collapse">
+              <thead>
+                <tr class="border-b border-stone-200 bg-stone-50 text-stone-600">
+                  <th class="py-2 px-2.5 text-left font-bold sticky left-0 bg-stone-50">項目</th>
+                  <th class="py-2 px-2 font-bold">總價(NT$)</th>
+                  ${trip.travelers.map(t => `<th class="py-2 px-2 font-bold text-center whitespace-nowrap">${escapeHtml(t.name)}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100">
+                <tr class="bg-skysoft-50/70 font-semibold">
+                  <td class="py-2 px-2.5 text-left text-ink sticky left-0 bg-skysoft-50">已繳公費</td>
+                  <td class="py-2 px-2 font-mono text-ink">NT$ ${poolCollectedTotal.toLocaleString()}</td>
+                  ${trip.travelers.map(t => `<td class="py-2 px-2 font-mono text-ink">NT$ ${Number(t.prepaidTWD || 0).toLocaleString()}</td>`).join('')}
+                </tr>
+                ${trip.expenses.map(e => `
+                  <tr class="hover:bg-stone-50/70">
+                    <td class="py-2 px-2.5 text-left font-medium text-ink sticky left-0 bg-white truncate max-w-[160px]" title="${escapeHtml(e.title)}">${escapeHtml(e.title)}</td>
+                    <td class="py-2 px-2 font-mono font-semibold text-amber-700 bg-amber-50/50">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</td>
+                    ${trip.travelers.map(t => {
+                      const sh = (itemBreakdown[e.id] && itemBreakdown[e.id][t.id]) || 0;
+                      return `<td class="py-2 px-2 font-mono ${sh > 0 ? 'text-stone-700' : 'text-stone-300'}">${sh > 0 ? `NT$ ${sh.toLocaleString()}` : '—'}</td>`;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+                <tr class="bg-stone-50 font-bold border-t-2 border-stone-200">
+                  <td class="py-2 px-2.5 text-left text-ink sticky left-0 bg-stone-50">應攤合計</td>
+                  <td class="py-2 px-2 font-mono text-ink">NT$ ${totalTWD.toLocaleString()}</td>
+                  ${trip.travelers.map(t => `<td class="py-2 px-2 font-mono text-ink">NT$ ${(personShouldPay[t.id] || 0).toLocaleString()}</td>`).join('')}
+                </tr>
+                <tr class="bg-amber-50/60 font-bold">
+                  <td class="py-2 px-2.5 text-left text-ink sticky left-0 bg-amber-50">差額 (結餘/補繳)</td>
+                  <td class="py-2 px-2 font-mono text-ink">—</td>
+                  ${trip.travelers.map(t => {
+                    const diff = Number(t.prepaidTWD || 0) - (personShouldPay[t.id] || 0);
+                    return `<td class="py-2 px-2 font-mono ${diff < 0 ? 'text-red-600' : 'text-emerald-700'}">${diff >= 0 ? '+' : ''}NT$ ${diff.toLocaleString()}</td>`;
+                  }).join('')}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Settlement & Expense List -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
+            <h3 class="font-bold text-sm text-ink mb-3 flex items-center gap-1.5"><i data-lucide="calculator" class="w-4 h-4 text-skysoft-600"></i><span>墊付轉帳結算</span></h3>
             <div class="space-y-2 max-h-60 overflow-y-auto">
-              ${transfers.length === 0 ? `<div class="p-6 text-center text-stone-400 text-sm bg-cream rounded-xl">目前帳務已結清 ✨</div>` :
+              ${transfers.length === 0 ? `<div class="p-6 text-center text-stone-400 text-sm bg-cream rounded-xl">墊付帳務已結清 ✨</div>` :
                 transfers.map(tr => `
-                  <div class="flex items-center justify-between p-3 rounded-xl bg-skysoft-50 border border-stone-200">
-                    <div class="flex items-center gap-2 text-sm font-medium text-ink"><span>${getName(tr.from)}</span><i data-lucide="arrow-right" class="w-4 h-4"></i><span>${getName(tr.to)}</span></div>
-                    <div class="font-bold text-sm text-skysoft-600">NT$ ${tr.amountTWD.toLocaleString()}</div>
+                  <div class="flex items-center justify-between p-2.5 rounded-xl bg-skysoft-50 border border-stone-200">
+                    <div class="flex items-center gap-1.5 text-xs font-medium text-ink"><span>${getName(tr.from)}</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i><span>${getName(tr.to)}</span></div>
+                    <div class="font-bold text-xs text-skysoft-600">NT$ ${tr.amountTWD.toLocaleString()}</div>
                   </div>
                 `).join('')
               }
             </div>
           </div>
-        </div>
 
-        <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
-          <h3 class="font-bold text-sm text-ink mb-3">消費明細</h3>
-          <div class="sm:hidden space-y-2.5">
-            ${trip.expenses.map(e => `
-              <div class="p-3 rounded-xl bg-cream border border-stone-200 flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="text-[11px] text-stone-400">${escapeHtml(e.category)} · ${escapeHtml(e.date)}</div>
-                  <div class="font-semibold text-sm text-ink truncate">${escapeHtml(e.title)}</div>
-                  <div class="text-xs text-stone-500 mt-0.5">${getName(e.paidBy)} · ${e.amount.toLocaleString()} ${escapeHtml(e.currency)}</div>
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
+            <h3 class="font-bold text-sm text-ink mb-3">消費明細紀錄</h3>
+            <div class="sm:hidden space-y-2.5">
+              ${trip.expenses.map(e => `
+                <div class="p-3 rounded-xl bg-cream border border-stone-200 flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-[11px] text-stone-400">${escapeHtml(e.category)} · ${escapeHtml(e.date)}</div>
+                    <div class="font-semibold text-sm text-ink truncate">${escapeHtml(e.title)}</div>
+                    <div class="text-xs text-stone-500 mt-0.5">${getName(e.paidBy)} · ${e.amount.toLocaleString()} ${escapeHtml(e.currency)}</div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-bold text-sm text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</div>
+                    <button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  </div>
                 </div>
-                <div class="text-right shrink-0">
-                  <div class="font-bold text-sm text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</div>
-                  <button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-          <div class="hidden sm:block overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead><tr class="border-b border-stone-200 text-xs text-stone-500"><th class="py-2 pr-3">日期</th><th class="py-2 pr-3">項目</th><th class="py-2 pr-3">分類</th><th class="py-2 pr-3">付款人</th><th class="py-2 pr-3 text-right">原幣</th><th class="py-2 pr-3 text-right">折合台幣</th><th class="py-2 text-right">操作</th></tr></thead>
-              <tbody class="divide-y divide-stone-100">
-                ${trip.expenses.map(e => `
-                  <tr>
-                    <td class="py-2.5 pr-3 text-xs text-stone-500">${escapeHtml(e.date)}</td>
-                    <td class="py-2.5 pr-3 font-medium text-ink">${escapeHtml(e.title)}</td>
-                    <td class="py-2.5 pr-3"><span class="text-xs px-2 py-0.5 rounded bg-stone-100 text-stone-600">${escapeHtml(e.category)}</span></td>
-                    <td class="py-2.5 pr-3 text-xs">${getName(e.paidBy)}</td>
-                    <td class="py-2.5 pr-3 text-right font-mono text-xs">${e.amount.toLocaleString()} ${escapeHtml(e.currency)}</td>
-                    <td class="py-2.5 pr-3 text-right font-semibold text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</td>
-                    <td class="py-2.5 text-right"><button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+              `).join('')}
+            </div>
+            <div class="hidden sm:block overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead><tr class="border-b border-stone-200 text-xs text-stone-500"><th class="py-2 pr-3">日期</th><th class="py-2 pr-3">項目</th><th class="py-2 pr-3">分類</th><th class="py-2 pr-3">付款人</th><th class="py-2 pr-3 text-right">原幣</th><th class="py-2 pr-3 text-right">折合台幣</th><th class="py-2 text-right">操作</th></tr></thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${trip.expenses.map(e => `
+                    <tr>
+                      <td class="py-2 pr-3 text-xs text-stone-500">${escapeHtml(e.date)}</td>
+                      <td class="py-2 pr-3 font-medium text-ink">${escapeHtml(e.title)}</td>
+                      <td class="py-2 pr-3"><span class="text-xs px-2 py-0.5 rounded bg-stone-100 text-stone-600">${escapeHtml(e.category)}</span></td>
+                      <td class="py-2 pr-3 text-xs">${getName(e.paidBy)}</td>
+                      <td class="py-2 pr-3 text-right font-mono text-xs">${e.amount.toLocaleString()} ${escapeHtml(e.currency)}</td>
+                      <td class="py-2 pr-3 text-right font-semibold text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</td>
+                      <td class="py-2 text-right"><button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       `;
 
+      // Category Chart
       const ctx = document.getElementById('budget-chart');
       const labels = Object.keys(catTotals), dataVals = Object.values(catTotals);
       if (ctx && window.Chart && labels.length > 0) {
@@ -1712,7 +1861,34 @@
           options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } } }
         });
       }
+
+      // Per-Person Comparison Bar Chart
+      const pCtx = document.getElementById('person-budget-chart');
+      if (pCtx && window.Chart && trip.travelers.length > 0) {
+        personChartInstance = new Chart(pCtx, {
+          type: 'bar',
+          data: {
+            labels: trip.travelers.map(t => t.name),
+            datasets: [
+              { label: '已繳公費', data: trip.travelers.map(t => Number(t.prepaidTWD || 0)), backgroundColor: '#93C5FD', borderRadius: 4 },
+              { label: '應攤花費', data: trip.travelers.map(t => personShouldPay[t.id] || 0), backgroundColor: '#1E3A5F', borderRadius: 4 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+            scales: { y: { beginAtZero: true, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+          }
+        });
+      }
+
       container.querySelector('#btn-add-expense').addEventListener('click', openExpenseModal);
+      container.querySelector('#btn-edit-prepaid').addEventListener('click', openPrepaidModal);
+      container.querySelectorAll('.btn-pick-bp').forEach(btn => btn.addEventListener('click', () => {
+        selectedBudgetPersonId = btn.dataset.pickBp;
+        renderMain();
+      }));
       container.querySelectorAll('.btn-del-exp').forEach(btn => btn.addEventListener('click', () => {
         trip.expenses = trip.expenses.filter(e => e.id !== btn.dataset.delExp);
         saveState(); renderMain(); showToast('已刪除消費紀錄');
@@ -2070,33 +2246,55 @@
       });
     }
 
-    function openAttractionModal() {
+    function openAttractionModal(editId = null) {
       const trip = getActiveTrip();
-      openModal('新增景點／影片筆記', `
+      const existing = editId ? trip.attractions.find(a => a.id === editId) : null;
+      openModal(existing ? '編輯景點與影片連結' : '新增景點／影片筆記', `
         <form id="form-attraction" class="space-y-3">
-          <input required name="name" placeholder="景點或餐廳名稱" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">景點或餐廳名稱</label>
+            <input required name="name" value="${existing ? escapeHtml(existing.name) : ''}" placeholder="例：川豐本店鰻魚飯" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
           <div class="grid grid-cols-2 gap-2.5">
-            <select name="category" class="px-3 py-2 rounded-xl border border-stone-200 text-sm"><option value="景點">景點</option><option value="美食">美食</option><option value="住宿">住宿</option><option value="購物">購物</option></select>
-            <input name="hours" placeholder="營業時間（選填）" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+            <div>
+              <label class="text-xs text-stone-500 block mb-1">分類</label>
+              <select name="category" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm">${['景點','美食','住宿','購物'].map(c => `<option value="${c}" ${existing && existing.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label class="text-xs text-stone-500 block mb-1">營業時間（選填）</label>
+              <input name="hours" value="${existing ? escapeHtml(existing.hours || '') : ''}" placeholder="10:00–17:00" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+            </div>
           </div>
-          <input name="location" placeholder="地址或區域" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
-          <input name="link" type="url" placeholder="官方網站或 Google Maps 連結" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
-          <div class="grid grid-cols-2 gap-2">
-            <input name="videoUrl" type="url" placeholder="YouTube / IG Reels 連結" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
-            <input name="videoTitle" placeholder="影片按鈕名稱（例：IG 必吃）" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">地址或區域</label>
+            <input name="location" value="${existing ? escapeHtml(existing.location || '') : ''}" placeholder="地址或區域" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
           </div>
-          <textarea name="note" rows="3" placeholder="特色筆記或提醒" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm"></textarea>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">儲存景點</button>
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">官方網站 / Google Maps 連結</label>
+            <input name="link" type="url" value="${existing ? escapeHtml(existing.link || '') : ''}" placeholder="https://..." class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
+          <div class="p-3 rounded-xl bg-cream border border-stone-200 space-y-2">
+            <label class="text-xs font-bold text-ink block">影片或社群貼文介紹連結（YouTube / IG / Threads / TikTok）</label>
+            <input name="videoUrl" type="url" value="${existing ? escapeHtml(existing.videoUrl || '') : ''}" placeholder="貼上 YouTube、IG Reels、Threads 或 TikTok 連結" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm" />
+            <input name="videoTitle" value="${existing ? escapeHtml(existing.videoTitle || '') : ''}" placeholder="按鈕顯示名稱（選填，例：IG 必點攻略 / 實拍影片）" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">特色筆記與提醒</label>
+            <textarea name="note" rows="3" placeholder="特色筆記或提醒" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm">${existing ? escapeHtml(existing.note || '') : ''}</textarea>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">${existing ? '儲存修改' : '儲存景點'}</button>
         </form>
       `);
       document.getElementById('form-attraction').addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target);
-        trip.attractions.unshift({
-          id: uid('a'), name: fd.get('name').trim(), category: fd.get('category'),
+        const payload = {
+          name: fd.get('name').trim(), category: fd.get('category'),
           hours: fd.get('hours').trim(), location: fd.get('location').trim(), link: fd.get('link').trim(),
           videoUrl: (fd.get('videoUrl') || '').trim(), videoTitle: (fd.get('videoTitle') || '').trim(), note: fd.get('note').trim()
-        });
-        saveState(); closeModal(); renderMain(); showToast('已新增景點');
+        };
+        if (existing) Object.assign(existing, payload);
+        else trip.attractions.unshift({ id: uid('a'), ...payload });
+        saveState(); closeModal(); renderMain(); showToast(existing ? '已更新景點資料' : '已新增景點');
       });
     }
 
