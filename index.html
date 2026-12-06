@@ -530,7 +530,7 @@
           appState.layoutMode = prevLayout;
           localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
           renderMain();
-          if (!silent) showToast('已從 Google 試算表同步最新資料');
+          showToast(silent ? '已從試算表同步最新資料' : '已從 Google 試算表同步最新資料');
           return true;
         }
       } catch (err) {
@@ -920,13 +920,17 @@
       backdrop.classList.remove('flex');
     }
 
-    function applyLayoutMode(modeId) {
+    function saveLocalOnly() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) { console.warn(e); }
+    }
+
+    function applyLayoutMode(modeId, persist = false) {
       const found = LAYOUT_MODES.find(m => m.id === modeId) || LAYOUT_MODES[1];
       document.documentElement.setAttribute('data-theme', found.theme);
       if (appState) {
         appState.layoutMode = found.id;
         appState.theme = found.theme;
-        saveState();
+        if (persist) saveLocalOnly();
       }
     }
 
@@ -978,7 +982,7 @@
           });
         });
         document.getElementById('btn-apply-layout').addEventListener('click', () => {
-          applyLayoutMode(pendingMode);
+          applyLayoutMode(pendingMode, true);
           closeModal();
           renderMain();
           showToast(`已切換為「${selectedObj.name}」排版`);
@@ -2142,7 +2146,7 @@
           <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">建立並切換</button></form>` : ''}
       `);
       document.querySelectorAll('.trip-select-row, .btn-switch-trip').forEach(el => el.addEventListener('click', () => {
-        appState.activeTripId = el.dataset.tripId; selectedDay = 1; saveState(); closeModal(); renderMain(); showToast('已切換旅程');
+        appState.activeTripId = el.dataset.tripId; selectedDay = 1; saveLocalOnly(); closeModal(); renderMain(); showToast('已切換旅程');
       }));
       document.querySelectorAll('.btn-del-trip').forEach(btn => btn.addEventListener('click', () => {
         const tid = btn.dataset.delTrip; appState.trips = appState.trips.filter(t => t.id !== tid);
