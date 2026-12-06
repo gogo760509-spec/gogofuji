@@ -177,16 +177,9 @@
           <span class="hidden sm:inline">排版</span>
         </button>
 
-        <div class="flex items-center gap-1 bg-stone-100 rounded-full pl-1.5 pr-2.5 py-1">
-          <button id="btn-edit-my-avatar" title="更換我的大頭貼" class="flex items-center justify-center rounded-full hover:ring-2 hover:ring-sage-500 transition shrink-0">
-            <span id="current-user-avatar"></span>
-          </button>
-          <select id="select-current-user" aria-label="切換目前旅伴身份" class="bg-transparent text-xs font-medium text-ink focus:outline-none cursor-pointer max-w-[68px] sm:max-w-none"></select>
-        </div>
-
-        <button id="btn-toggle-admin" title="切換管理者編輯模式" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border transition">
-          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline" id="admin-label">編輯</span>
+        <button id="btn-toggle-admin" title="管理者輸入密碼以開啟編輯" class="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium border transition">
+          <i id="admin-icon" data-lucide="lock" class="w-3.5 h-3.5"></i>
+          <span id="admin-label">編輯</span>
         </button>
 
         <button id="btn-open-share" title="匯出與分享" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border border-stone-200 bg-white text-ink hover:bg-stone-100 transition">
@@ -279,7 +272,8 @@
     // 0. 雲端試算表連線設定 (GitHub Pages 部署用)
     // ==========================================
     const CONFIG = {
-      GAS_API_URL: 'https://script.google.com/macros/s/AKfycbwfztnENY07nhRTA4Kz9DwNbIKs1wQt1DbWreMv7973ju7lIKlJTHwG4bDDV_rc5fC3/exec'
+      GAS_API_URL: 'https://script.google.com/macros/s/AKfycbwfztnENY07nhRTA4Kz9DwNbIKs1wQt1DbWreMv7973ju7lIKlJTHwG4bDDV_rc5fC3/exec',
+      ADMIN_PIN: '8888' // 管理者編輯密碼（可自行修改）
     };
     const STORAGE_KEY = 'tabinote_platform_v2';
 
@@ -341,7 +335,7 @@
       return {
         theme: 'slate-editorial',
         activeTripId: 'trip_fuji_2026',
-        isAdmin: true,
+        isAdmin: false,
         trips: [
           {
             id: 'trip_fuji_2026',
@@ -508,7 +502,7 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.trips) && parsed.trips.length > 0) return parsed;
+          if (parsed && Array.isArray(parsed.trips) && parsed.trips.length > 0) { parsed.isAdmin = false; return parsed; }
         }
       } catch (e) { console.warn(e); }
       return createInitialData();
@@ -974,21 +968,17 @@
       document.getElementById('header-trip-title').textContent = trip.title;
       document.getElementById('header-trip-dates').textContent = `${trip.startDate} 至 ${trip.endDate}（${days}天${Math.max(0, days-1)}夜 · ${trip.travelers.length}人）`;
 
-      const userSelect = document.getElementById('select-current-user');
-      userSelect.innerHTML = trip.travelers.map(t =>
-        `<option value="${t.id}" ${t.id === trip.currentUserId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
-      ).join('');
-      const currUser = trip.travelers.find(t => t.id === trip.currentUserId) || trip.travelers[0];
-      document.getElementById('current-user-avatar').innerHTML = renderAvatar(currUser, 'w-5 h-5 text-xs');
-
       const adminBtn = document.getElementById('btn-toggle-admin');
       const adminLabel = document.getElementById('admin-label');
+      const adminIcon = document.getElementById('admin-icon');
       if (appState.isAdmin) {
-        adminBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border bg-sage-500 text-white border-sage-500 transition';
+        adminBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border bg-sage-500 text-white border-sage-500 transition shadow-xs';
         adminLabel.textContent = '編輯中';
+        if (adminIcon) adminIcon.setAttribute('data-lucide', 'unlock');
       } else {
-        adminBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border bg-white text-stone-600 border-stone-200 transition';
-        adminLabel.textContent = '檢視';
+        adminBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium border bg-white text-stone-600 border-stone-200 hover:bg-stone-50 transition';
+        adminLabel.textContent = '編輯';
+        if (adminIcon) adminIcon.setAttribute('data-lucide', 'lock');
       }
 
       document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1426,12 +1416,28 @@
         btn.addEventListener('click', () => {
           const item = trip.itinerary.find(i => i.id === btn.dataset.voteId);
           if (!item) return;
-          const uidCurr = trip.currentUserId;
-          item.optionA.votes = item.optionA.votes.filter(x => x !== uidCurr);
-          item.optionB.votes = item.optionB.votes.filter(x => x !== uidCurr);
-          if (btn.dataset.choice === 'A') item.optionA.votes.push(uidCurr);
-          else item.optionB.votes.push(uidCurr);
-          saveState(); renderMain(); showToast(`已為您登記 ${btn.dataset.choice} 組`);
+          const choice = btn.dataset.choice;
+          openModal(`報名 ${choice} 組 — 請點選您的名字`, `
+            <p class="text-xs text-stone-500 mb-3">點選您的名字即可完成登記（或切換組別）：</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              ${trip.travelers.map(t => {
+                const already = (choice === 'A' ? item.optionA.votes : item.optionB.votes).includes(t.id);
+                return `<button data-pick-voter="${t.id}" class="btn-pick-voter flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition ${already ? 'border-sage-500 bg-sage-50 text-sage-700' : 'border-stone-200 bg-white hover:bg-stone-50 text-ink'}">${renderAvatar(t, 'w-6 h-6 text-xs')}<span class="truncate">${escapeHtml(t.name)}</span></button>`;
+              }).join('')}
+            </div>
+          `);
+          document.querySelectorAll('.btn-pick-voter').forEach(vb => {
+            vb.addEventListener('click', () => {
+              const uidCurr = vb.dataset.pickVoter;
+              item.optionA.votes = item.optionA.votes.filter(x => x !== uidCurr);
+              item.optionB.votes = item.optionB.votes.filter(x => x !== uidCurr);
+              if (choice === 'A') item.optionA.votes.push(uidCurr);
+              else item.optionB.votes.push(uidCurr);
+              const tObj = trip.travelers.find(x => x.id === uidCurr);
+              saveState(); closeModal(); renderMain();
+              showToast(`已為 ${tObj ? tObj.name : ''} 登記 ${choice} 組`);
+            });
+          });
         });
       });
       container.querySelectorAll('.btn-view-attraction').forEach(btn => {
@@ -1525,9 +1531,7 @@
             <h2 class="font-bold text-base text-ink">必買購物清單</h2>
             <p class="text-xs text-stone-500">點擊商品編號即可複製，逛街直接拿給店員看最快</p>
           </div>
-          <button id="btn-add-shop-item" class="px-3.5 py-2 rounded-xl bg-sage-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shrink-0">
-            <i data-lucide="plus" class="w-4 h-4"></i><span>新增商品</span>
-          </button>
+          ${appState.isAdmin ? `<button id="btn-add-shop-item" class="px-3.5 py-2 rounded-xl bg-sage-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shrink-0"><i data-lucide="plus" class="w-4 h-4"></i><span>新增商品</span></button>` : ''}
         </div>
 
         <div class="space-y-4">
@@ -1561,7 +1565,7 @@
                           </div>
                           ${it.note ? `<p class="text-xs text-stone-500 mt-1.5">${escapeHtml(it.note)}</p>` : ''}
                         </div>
-                        <button data-del-shop-store="${st.id}" data-del-shop-item="${it.id}" class="btn-del-shop p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        ${appState.isAdmin ? `<button data-del-shop-store="${st.id}" data-del-shop-item="${it.id}" class="btn-del-shop p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
                       </div>
                     `).join('')}
                   </div>
@@ -1572,7 +1576,7 @@
         </div>
       `;
 
-      container.querySelector('#btn-add-shop-item').addEventListener('click', openShoppingModal);
+      const addShopBtn = container.querySelector('#btn-add-shop-item'); if (addShopBtn) addShopBtn.addEventListener('click', openShoppingModal);
       container.querySelectorAll('.btn-go-itin').forEach(b => b.addEventListener('click', () => { activeTab = 'itinerary'; renderMain(); }));
       container.querySelectorAll('.btn-copy-code').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copyCode, `已複製編號：${b.dataset.copyCode}`)));
       container.querySelectorAll('.chk-shop-item').forEach(cb => {
@@ -1706,14 +1710,14 @@
           <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
             <div class="flex items-center justify-between">
               <span class="text-xs text-stone-500">已繳公費總額 vs 剩餘</span>
-              <button id="btn-edit-prepaid" class="text-[11px] font-semibold text-skysoft-600 hover:underline">設定公費</button>
+              ${appState.isAdmin ? `<button id="btn-edit-prepaid" class="text-[11px] font-semibold text-skysoft-600 hover:underline">設定公費</button>` : ''}
             </div>
             <div class="text-2xl font-bold ${poolRemainTWD < 0 ? 'text-red-600' : 'text-sage-600'} mt-1">NT$ ${poolRemainTWD.toLocaleString()}</div>
             <div class="text-xs text-stone-500 mt-2">已收公費 NT$ ${poolTotalTWD.toLocaleString()}</div>
           </div>
           <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs flex flex-col justify-between">
             <div class="text-xs text-stone-500">共 ${trip.expenses.length} 筆消費紀錄（匯率 ${trip.exchangeRate}）</div>
-            <button id="btn-add-expense" class="mt-3 w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold flex items-center justify-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>記一筆消費</span></button>
+            ${appState.isAdmin ? `<button id="btn-add-expense" class="mt-3 w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold flex items-center justify-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>記一筆消費</span></button>` : `<div class="mt-3 text-xs text-stone-400">點右上角「編輯」解鎖後可新增記帳</div>`}
           </div>
         </div>
 
@@ -1734,7 +1738,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div class="flex items-center gap-2">
               <h3 class="font-bold text-sm text-ink flex items-center gap-1.5"><i data-lucide="table-2" class="w-4 h-4 text-sage-600"></i><span>個人明細與差額總表</span></h3>
-              <button id="btn-edit-prepaid-matrix" class="px-2.5 py-1 rounded-lg bg-sage-500 text-white text-[11px] font-semibold hover:bg-sage-600 transition">設定每人已繳公費</button>
+              ${appState.isAdmin ? `<button id="btn-edit-prepaid-matrix" class="px-2.5 py-1 rounded-lg bg-sage-500 text-white text-[11px] font-semibold hover:bg-sage-600 transition">設定每人已繳公費</button>` : ''}
             </div>
             <span class="text-[11px] text-stone-500">差額 = 已繳公費 − 應攤合計</span>
           </div>
@@ -1838,7 +1842,7 @@
                   </div>
                   <div class="text-right shrink-0">
                     <div class="font-bold text-sm text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</div>
-                    <button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    ${appState.isAdmin ? `<button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                   </div>
                 </div>
               `).join('')}
@@ -1855,7 +1859,7 @@
                       <td class="py-2 pr-3 text-xs">${getName(e.paidBy)}</td>
                       <td class="py-2 pr-3 text-right font-mono text-xs">${e.amount.toLocaleString()} ${escapeHtml(e.currency)}</td>
                       <td class="py-2 pr-3 text-right font-semibold text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</td>
-                      <td class="py-2 text-right"><button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+                      <td class="py-2 text-right">${appState.isAdmin ? `<button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1897,9 +1901,9 @@
         });
       }
 
-      container.querySelector('#btn-add-expense').addEventListener('click', openExpenseModal);
-      container.querySelector('#btn-edit-prepaid').addEventListener('click', openPrepaidModal);
-      container.querySelector('#btn-edit-prepaid-matrix').addEventListener('click', openPrepaidModal);
+      const addExpBtn = container.querySelector('#btn-add-expense'); if (addExpBtn) addExpBtn.addEventListener('click', openExpenseModal);
+      const editPrep1 = container.querySelector('#btn-edit-prepaid'); if (editPrep1) editPrep1.addEventListener('click', openPrepaidModal);
+      const editPrep2 = container.querySelector('#btn-edit-prepaid-matrix'); if (editPrep2) editPrep2.addEventListener('click', openPrepaidModal);
       container.querySelectorAll('.btn-pick-bp').forEach(btn => btn.addEventListener('click', () => {
         selectedBudgetPersonId = btn.dataset.pickBp;
         renderMain();
@@ -1925,7 +1929,7 @@
               <h3 class="font-bold text-base text-ink">行前準備進度</h3>
               <p class="text-xs text-stone-500">已完成 ${doneCount} / ${trip.checklist.length} 項 (${pct}%)</p>
             </div>
-            <button id="btn-add-checklist" class="px-3.5 py-2 rounded-xl bg-sage-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-4 h-4"></i><span>新增</span></button>
+            ${appState.isAdmin ? `<button id="btn-add-checklist" class="px-3.5 py-2 rounded-xl bg-sage-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-4 h-4"></i><span>新增</span></button>` : ''}
           </div>
           <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden"><div class="h-full bg-sage-500 rounded-full" style="width:${pct}%"></div></div>
         </div>
@@ -1944,14 +1948,14 @@
                 </div>
                 ${item.note ? `<p class="text-xs text-stone-500 mt-1">${escapeHtml(item.note)}</p>` : ''}
               </div>
-              <button data-del-chk="${item.id}" class="btn-del-chk p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              ${appState.isAdmin ? `<button data-del-chk="${item.id}" class="btn-del-chk p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
             </div>
           `).join('')}
         </div>
       `;
 
       container.querySelectorAll('.chk-filter-btn').forEach(btn => btn.addEventListener('click', () => { checklistFilter = btn.dataset.ccat; renderMain(); }));
-      container.querySelector('#btn-add-checklist').addEventListener('click', openChecklistModal);
+      const addChkBtn = container.querySelector('#btn-add-checklist'); if (addChkBtn) addChkBtn.addEventListener('click', openChecklistModal);
       container.querySelectorAll('.chk-toggle').forEach(cb => cb.addEventListener('change', () => {
         const item = trip.checklist.find(c => c.id === cb.dataset.toggleChk);
         if (item) { item.done = cb.checked; saveState(); renderMain(); }
@@ -1965,6 +1969,33 @@
     // ==========================================
     // 6. SHARE MODAL & CRUD MODALS
     // ==========================================
+    function openAdminPasswordModal() {
+      openModal('輸入管理者密碼', `
+        <form id="form-admin-pin" class="space-y-3">
+          <p class="text-xs text-stone-500">為避免瀏覽時誤改或刪除行程，請輸入管理密碼以開啟編輯權限。</p>
+          <input required id="input-admin-pin" type="password" inputmode="numeric" placeholder="請輸入管理密碼" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm tracking-widest text-center font-mono" autofocus />
+          <div class="flex gap-2">
+            <button type="button" id="btn-cancel-pin" class="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600">取消</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-sage-500 text-white text-xs font-semibold">解鎖編輯</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('btn-cancel-pin').addEventListener('click', closeModal);
+      setTimeout(() => { const el = document.getElementById('input-admin-pin'); if (el) el.focus(); }, 60);
+      document.getElementById('form-admin-pin').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pin = document.getElementById('input-admin-pin').value.trim();
+        if (pin === String(CONFIG.ADMIN_PIN)) {
+          appState.isAdmin = true;
+          closeModal();
+          renderMain();
+          showToast('已解鎖管理者編輯模式');
+        } else {
+          showToast('密碼錯誤，請再試一次', 'error');
+        }
+      });
+    }
+
     function openShareModal() {
       const trip = getActiveTrip();
       const totalDays = getTripDaysCount(trip);
@@ -2064,12 +2095,12 @@
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 ${t.id === appState.activeTripId ? `<span class="text-xs font-semibold text-sage-700 px-2 py-1 rounded bg-sage-100">使用中</span>` : `<button data-trip-id="${t.id}" class="btn-switch-trip px-2.5 py-1 rounded-lg border border-stone-200 text-xs font-semibold">切換</button>`}
-                ${appState.trips.length > 1 ? `<button data-del-trip="${t.id}" class="btn-del-trip p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                ${appState.trips.length > 1 && appState.isAdmin ? `<button data-del-trip="${t.id}" class="btn-del-trip p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
               </div>
             </div>
           `).join('')}
         </div>
-        <form id="form-new-trip" class="border-t border-stone-200 pt-4 space-y-2.5">
+        ${appState.isAdmin ? `<form id="form-new-trip" class="border-t border-stone-200 pt-4 space-y-2.5">
           <h4 class="font-bold text-sm text-ink">+ 建立全新旅程</h4>
           <input required name="title" placeholder="旅程名稱（例：2027 福岡六天五夜）" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
           <div class="grid grid-cols-2 gap-2">
@@ -2080,8 +2111,7 @@
             <input required type="date" name="startDate" value="2027-06-10" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
             <input required type="date" name="endDate" value="2027-06-15" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">建立並切換</button>
-        </form>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">建立並切換</button></form>` : ''}
       `);
       document.querySelectorAll('.trip-select-row, .btn-switch-trip').forEach(el => el.addEventListener('click', () => {
         appState.activeTripId = el.dataset.tripId; selectedDay = 1; saveState(); closeModal(); renderMain(); showToast('已切換旅程');
@@ -2091,7 +2121,7 @@
         if (appState.activeTripId === tid) appState.activeTripId = appState.trips[0].id;
         saveState(); openTripsHubModal(); renderMain();
       }));
-      document.getElementById('form-new-trip').addEventListener('submit', (e) => {
+      const newTripForm = document.getElementById('form-new-trip'); if (newTripForm) newTripForm.addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target);
         const newTrip = {
           id: uid('trip'), title: fd.get('title').trim(), destination: fd.get('destination').trim(),
@@ -2457,21 +2487,15 @@
         });
       });
 
-      document.getElementById('select-current-user').addEventListener('change', (e) => {
-        const trip = getActiveTrip();
-        trip.currentUserId = e.target.value;
-        saveState(); renderMain();
-        const t = trip.travelers.find(x => x.id === trip.currentUserId);
-        if (t) showToast(`已切換身份為：${t.name}`);
-      });
-
       document.getElementById('btn-toggle-admin').addEventListener('click', () => {
-        appState.isAdmin = !appState.isAdmin;
-        saveState(); renderMain();
-        showToast(appState.isAdmin ? '已開啟編輯模式' : '已切換為檢視模式', 'info');
+        if (appState.isAdmin) {
+          appState.isAdmin = false;
+          renderMain();
+          showToast('已鎖定為瀏覽模式', 'info');
+        } else {
+          openAdminPasswordModal();
+        }
       });
-
-      document.getElementById('btn-edit-my-avatar').addEventListener('click', () => { const trip = getActiveTrip(); openAvatarModal(trip.currentUserId, false); });
       document.getElementById('btn-open-themes').addEventListener('click', openThemeModal);
       document.getElementById('btn-open-trips').addEventListener('click', openTripsHubModal);
       document.getElementById('btn-open-share').addEventListener('click', openShareModal);
