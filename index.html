@@ -516,7 +516,8 @@
       const url = getGasUrl();
       if (!url) return false;
       try {
-        const res = await fetch(url);
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}t=${Date.now()}`, { redirect: 'follow' });
         const data = await res.json();
         if (data && data.ok && Array.isArray(data.trips) && data.trips.length > 0) {
           const prevTheme = appState.theme;
@@ -539,17 +540,28 @@
       return false;
     }
 
-    async function pushToSheets() {
+    async function pushToSheets(showFeedback = false) {
       const url = getGasUrl();
-      if (!url) return;
+      if (!url) return { ok: false, error: '未設定網址' };
       try {
-        await fetch(url, {
+        const res = await fetch(url, {
           method: 'POST',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'saveAll', trips: appState.trips })
         });
+        const data = await res.json();
+        if (data && data.ok) {
+          if (showFeedback) showToast('已成功寫入 Google 試算表！');
+          return { ok: true };
+        }
+        const errMsg = (data && data.error) ? data.error : '試算表回傳異常';
+        if (showFeedback) showToast('寫入試算表失敗：' + errMsg, 'error');
+        return { ok: false, error: errMsg };
       } catch (err) {
         console.warn('GAS push failed:', err);
+        if (showFeedback) showToast('無法連線至試算表（請確認部署權限設為「所有人」）', 'error');
+        return { ok: false, error: String(err) };
       }
     }
 
@@ -806,7 +818,23 @@
       if (!trimmed) return null;
       const ytMatch = trimmed.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
       if (ytMatch) {
-        return { platform: 'YouTube', label: 'YouTube 影片介紹', embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}`, url: trimmed, isIG: false };
+        let startSec = 0;
+        const tParam = trimmed.match(/[?&#](?:t|start)=([^&#]+)/i);
+        if (tParam && tParam[1]) {
+          const rawT = tParam[1];
+          if (/^\d+s?$/i.test(rawT)) {
+            startSec = parseInt(rawT, 10) || 0;
+          } else {
+            const h = rawT.match(/(\d+)h/i);
+            const m = rawT.match(/(\d+)m/i);
+            const sec = rawT.match(/(\d+)s/i);
+            startSec = (h ? parseInt(h[1], 10) * 3600 : 0) + (m ? parseInt(m[1], 10) * 60 : 0) + (sec ? parseInt(sec[1], 10) : 0);
+          }
+        }
+        const embedUrl = startSec > 0
+          ? `https://www.youtube.com/embed/${ytMatch[1]}?start=${startSec}`
+          : `https://www.youtube.com/embed/${ytMatch[1]}`;
+        return { platform: 'YouTube', label: 'YouTube 影片介紹', embedUrl, url: trimmed, isIG: false };
       }
       if (/instagram\.com/i.test(trimmed)) {
         return { platform: 'Instagram', label: 'IG 貼文 / Reels', embedUrl: null, url: trimmed, isIG: true };
@@ -2073,8 +2101,8 @@
       });
       document.getElementById('btn-push-gas-now').addEventListener('click', async () => {
         if (!getGasUrl()) { showToast('請先貼上 Apps Script 網址', 'error'); return; }
-        await pushToSheets();
-        showToast('已將目前資料寫入 Google 試算表');
+        showToast('正在上傳至試算表...', 'info');
+        await pushToSheets(true);
       });
       document.getElementById('btn-reset-demo').addEventListener('click', () => {
         appState = createInitialData(); saveState(); applyLayoutMode(appState.layoutMode || 'card-detail'); closeModal(); renderMain(); showToast('已恢復範例資料');
