@@ -1410,7 +1410,10 @@
           <!-- Day Subtitle + Sunny/Rainy Toggle + Legend -->
           <div class="px-3.5 py-2.5 bg-stone-50/50 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="font-bold text-sm sm:text-base text-ink">${escapeHtml(meta.subtitle || `Day ${selectedDay} 行程`)}</h2>
+              <div class="flex items-center gap-1.5">
+                <h2 class="font-bold text-sm sm:text-base text-ink">${escapeHtml(meta.subtitle || `Day ${selectedDay} 行程`)}</h2>
+                ${appState.isAdmin ? `<button id="btn-edit-daymeta" title="編輯本日標題、天氣與住宿" class="p-1 rounded-lg text-stone-400 hover:bg-stone-200/70 hover:text-ink transition no-print"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}
+              </div>
               <div class="flex items-center gap-3 text-[11px] text-stone-500 mt-1">
                 <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>景點</span>
                 <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>餐廳</span>
@@ -1429,6 +1432,8 @@
       `;
 
       container.querySelectorAll('.day-pill').forEach(btn => btn.addEventListener('click', () => { selectedDay = Number(btn.dataset.day); renderMain(); }));
+      const editDayBtn = container.querySelector('#btn-edit-daymeta');
+      if (editDayBtn) editDayBtn.addEventListener('click', () => openDayMetaModal(selectedDay));
       const addBtn = container.querySelector('#btn-add-itinerary') || container.querySelector('#btn-add-itinerary-empty');
       if (addBtn) addBtn.addEventListener('click', () => openItineraryModal());
       container.querySelectorAll('.btn-edit-itinerary').forEach(btn => btn.addEventListener('click', () => openItineraryModal(btn.dataset.editItem)));
@@ -1874,7 +1879,7 @@
                   </div>
                   <div class="text-right shrink-0">
                     <div class="font-bold text-sm text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</div>
-                    ${appState.isAdmin ? `<button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+                    ${appState.isAdmin ? `<div class="inline-flex items-center gap-1 mt-1"><button data-edit-exp="${e.id}" class="btn-edit-exp p-1 text-stone-400 hover:text-ink"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>` : ''}
                   </div>
                 </div>
               `).join('')}
@@ -1891,7 +1896,7 @@
                       <td class="py-2 pr-3 text-xs">${getName(e.paidBy)}</td>
                       <td class="py-2 pr-3 text-right font-mono text-xs">${e.amount.toLocaleString()} ${escapeHtml(e.currency)}</td>
                       <td class="py-2 pr-3 text-right font-semibold text-ink">NT$ ${toTWD(e.amount, e.currency).toLocaleString()}</td>
-                      <td class="py-2 text-right">${appState.isAdmin ? `<button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}</td>
+                      <td class="py-2 text-right whitespace-nowrap">${appState.isAdmin ? `<button data-edit-exp="${e.id}" class="btn-edit-exp p-1 text-stone-400 hover:text-ink mr-1" title="編輯"><i data-lucide="pencil" class="w-4 h-4"></i></button><button data-del-exp="${e.id}" class="btn-del-exp p-1 text-stone-400 hover:text-red-600" title="刪除"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1933,7 +1938,8 @@
         });
       }
 
-      const addExpBtn = container.querySelector('#btn-add-expense'); if (addExpBtn) addExpBtn.addEventListener('click', openExpenseModal);
+      const addExpBtn = container.querySelector('#btn-add-expense'); if (addExpBtn) addExpBtn.addEventListener('click', () => openExpenseModal());
+      container.querySelectorAll('.btn-edit-exp').forEach(btn => btn.addEventListener('click', () => openExpenseModal(btn.dataset.editExp)));
       const editPrep1 = container.querySelector('#btn-edit-prepaid'); if (editPrep1) editPrep1.addEventListener('click', openPrepaidModal);
       const editPrep2 = container.querySelector('#btn-edit-prepaid-matrix'); if (editPrep2) editPrep2.addEventListener('click', openPrepaidModal);
       container.querySelectorAll('.btn-pick-bp').forEach(btn => btn.addEventListener('click', () => {
@@ -2209,6 +2215,49 @@
       });
     }
 
+    function openDayMetaModal(dayNum) {
+      const trip = getActiveTrip();
+      const meta = trip.dayMeta[dayNum] || {};
+      const parts = formatDayParts(trip.startDate, dayNum);
+      openModal(`編輯 Day ${dayNum} (${parts.md}) 資訊`, `
+        <form id="form-daymeta" class="space-y-3">
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">當日主題標題</label>
+            <input required name="subtitle" value="${escapeHtml(meta.subtitle || '')}" placeholder="例：代官山・雙層露天夜景巴士" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">天氣預報備註</label>
+            <input name="weather" value="${escapeHtml(meta.weather || '')}" placeholder="例：晴時多雲 12° / 5° · 降雨 10%" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">今晚住宿名稱</label>
+            <input name="stay" value="${escapeHtml(meta.stay || '')}" placeholder="例：MIMARU 東京 池袋" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">住宿地址</label>
+            <input name="stayAddr" value="${escapeHtml(meta.stayAddr || '')}" placeholder="選填" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-stone-500 block mb-1">住宿 Google 地圖連結</label>
+            <input name="stayLink" type="url" value="${escapeHtml(meta.stayLink || '')}" placeholder="https://maps.google.com/..." class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">儲存本日資訊</button>
+        </form>
+      `);
+      document.getElementById('form-daymeta').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        trip.dayMeta[dayNum] = {
+          subtitle: fd.get('subtitle').trim(),
+          weather: fd.get('weather').trim(),
+          stay: fd.get('stay').trim(),
+          stayAddr: fd.get('stayAddr').trim(),
+          stayLink: fd.get('stayLink').trim()
+        };
+        saveState(); closeModal(); renderMain(); showToast('已更新本日標題與住宿資訊');
+      });
+    }
+
     function openItineraryModal(editId = null, prefillAttraction = null) {
       const trip = getActiveTrip();
       const totalDays = getTripDaysCount(trip);
@@ -2448,37 +2497,51 @@
       });
     }
 
-    function openExpenseModal() {
+    function openExpenseModal(editId = null) {
       const trip = getActiveTrip();
-      openModal('新增一筆消費', `
+      const existing = editId ? trip.expenses.find(e => e.id === editId) : null;
+      const defDate = existing ? existing.date : trip.startDate;
+      const defCat = existing ? existing.category : '餐飲';
+      const defCur = existing ? existing.currency : 'JPY';
+      const defPaidBy = existing ? existing.paidBy : 'pool';
+      const defSplit = existing && Array.isArray(existing.splitAmong) ? existing.splitAmong : trip.travelers.map(t => t.id);
+      const defChildHalf = existing ? Boolean(existing.childHalf) : true;
+
+      openModal(existing ? '編輯消費紀錄' : '新增一筆消費', `
         <form id="form-expense" class="space-y-3">
           <div class="grid grid-cols-2 gap-2.5">
-            <input required type="date" name="date" value="${trip.startDate}" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
-            <select name="category" class="px-3 py-2 rounded-xl border border-stone-200 text-sm"><option value="餐飲">餐飲</option><option value="交通">交通</option><option value="住宿">住宿</option><option value="門票">門票</option><option value="購物">購物</option><option value="其他">其他</option></select>
+            <input required type="date" name="date" value="${escapeHtml(defDate)}" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+            <select name="category" class="px-3 py-2 rounded-xl border border-stone-200 text-sm">${['餐飲','交通','住宿','門票','購物','其他'].map(c => `<option value="${c}" ${defCat === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
           </div>
-          <input required name="title" placeholder="消費項目" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+          <input required name="title" value="${existing ? escapeHtml(existing.title) : ''}" placeholder="消費項目" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm" />
           <div class="grid grid-cols-2 gap-2.5">
-            <input required type="number" min="1" name="amount" placeholder="金額" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
-            <select name="currency" class="px-3 py-2 rounded-xl border border-stone-200 text-sm"><option value="JPY">JPY 日圓</option><option value="TWD">TWD 新台幣</option></select>
+            <input required type="number" min="1" name="amount" value="${existing ? Number(existing.amount) : ''}" placeholder="金額" class="px-3 py-2 rounded-xl border border-stone-200 text-sm" />
+            <select name="currency" class="px-3 py-2 rounded-xl border border-stone-200 text-sm"><option value="JPY" ${defCur === 'JPY' ? 'selected' : ''}>JPY 日圓</option><option value="TWD" ${defCur === 'TWD' ? 'selected' : ''}>TWD 新台幣</option></select>
           </div>
           <select name="paidBy" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm">
-            <option value="pool">💰 公費池支出</option>
-            ${trip.travelers.map(t => `<option value="${t.id}" ${t.id === trip.currentUserId ? 'selected' : ''}>${t.avatar} ${escapeHtml(t.name)} 先墊付</option>`).join('')}
+            <option value="pool" ${defPaidBy === 'pool' ? 'selected' : ''}>💰 公費池支出</option>
+            ${trip.travelers.map(t => `<option value="${t.id}" ${defPaidBy === t.id ? 'selected' : ''}>${t.avatar} ${escapeHtml(t.name)} 先墊付</option>`).join('')}
           </select>
           <div class="flex flex-wrap gap-2 max-h-24 overflow-y-auto p-2 bg-cream rounded-xl border border-stone-200">
-            ${trip.travelers.map(t => `<label class="inline-flex items-center gap-1 text-xs bg-white px-2 py-1 rounded-lg border border-stone-200 cursor-pointer"><input type="checkbox" name="splitAmong" value="${t.id}" ${t.avatar !== '👶' ? 'checked' : ''} /><span>${t.avatar} ${escapeHtml(t.name)}</span></label>`).join('')}
+            ${trip.travelers.map(t => `<label class="inline-flex items-center gap-1 text-xs bg-white px-2 py-1 rounded-lg border border-stone-200 cursor-pointer"><input type="checkbox" name="splitAmong" value="${t.id}" ${defSplit.includes(t.id) ? 'checked' : ''} /><span>${t.avatar} ${escapeHtml(t.name)}</span></label>`).join('')}
           </div>
           <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer">
-            <input type="checkbox" name="childHalf" checked class="rounded text-sage-600" />
+            <input type="checkbox" name="childHalf" ${defChildHalf ? 'checked' : ''} class="rounded text-sage-600" />
             <span>幼童 (👶) 以半價 (0.5 份) 分攤</span>
           </label>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">儲存消費</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-500 text-white text-sm font-semibold">${existing ? '儲存修改' : '儲存消費'}</button>
         </form>
       `);
       document.getElementById('form-expense').addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target); const split = fd.getAll('splitAmong');
-        trip.expenses.unshift({ id: uid('e'), date: fd.get('date'), title: fd.get('title').trim(), category: fd.get('category'), amount: Number(fd.get('amount')), currency: fd.get('currency'), paidBy: fd.get('paidBy'), childHalf: Boolean(fd.get('childHalf')), splitAmong: split.length > 0 ? split : trip.travelers.map(t => t.id) });
-        saveState(); closeModal(); renderMain(); showToast('已新增消費');
+        const payload = {
+          date: fd.get('date'), title: fd.get('title').trim(), category: fd.get('category'),
+          amount: Number(fd.get('amount')), currency: fd.get('currency'), paidBy: fd.get('paidBy'),
+          childHalf: Boolean(fd.get('childHalf')), splitAmong: split.length > 0 ? split : trip.travelers.map(t => t.id)
+        };
+        if (existing) Object.assign(existing, payload);
+        else trip.expenses.unshift({ id: uid('e'), ...payload });
+        saveState(); closeModal(); renderMain(); showToast(existing ? '已更新消費紀錄' : '已新增消費');
       });
     }
 
